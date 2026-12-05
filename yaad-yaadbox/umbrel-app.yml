@@ -1,0 +1,23 @@
+manifestVersion: 1
+id: yaad-yaadbox
+category: files
+name: YaadBox
+version: "0.2.0"
+tagline: Your photos and videos, on your own server
+description: >-
+  YaadBox is a private photo and video vault that runs on your own server.
+  Upload photos and videos, search them by place, year and month, and share
+  them with links that expire. Your files never leave your hardware.
+developer: YaadBox
+website: https://github.com/cmaticfilms-web/yaadbox
+dependencies: []
+repo: https://github.com/cmaticfilms-web/yaadbox
+support: https://github.com/cmaticfilms-web/yaadbox/issues
+port: 8787
+gallery: []
+path: ""
+defaultUsername: ""
+defaultPassword: ""
+releaseNotes: >-
+  First Umbrel release. Search by place and date, HEIC support, expiring share links.
+submitter: YaadBox
