@@ -1,0 +1,2 @@
+{"name":"yaadbox","version":"0.1.0","private":true,"main":"server.js",
+"dependencies":{"@fastify/cookie":"^9.4.0","@fastify/multipart":"^8.3.0","all-the-cities":"^3.1.0","exifr":"^7.1.3","heic-convert":"^2.1.0","better-sqlite3":"^11.5.0","fastify":"^4.28.1","sharp":"^0.33.5"}}
