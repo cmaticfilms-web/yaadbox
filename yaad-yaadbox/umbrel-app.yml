@@ -2,12 +2,25 @@ manifestVersion: 1
 id: yaad-yaadbox
 category: files
 name: YaadBox
-version: "0.2.0"
-tagline: Your photos and videos, on your own server
+version: "0.2.1"
+tagline: Private photo and video vault on your own server
+icon: https://raw.githubusercontent.com/cmaticfilms-web/yaadbox/main/yaad-yaadbox/icon.png
 description: >-
-  YaadBox is a private photo and video vault that runs on your own server.
-  Upload photos and videos, search them by place, year and month, and share
-  them with links that expire. Your files never leave your hardware.
+  YaadBox is a private photo and video vault that runs on your own Umbrel.
+  Your memories stay on your hardware, with no cloud account, no subscription
+  and no one else's servers.
+
+
+  Upload photos and videos from any device, then find them fast by searching
+  for a place, year, month or file name. YaadBox reads the date and location
+  from each photo and looks up place names offline, so your location data
+  never leaves your server.
+
+
+  Make it yours with colour themes built from any colour or picture, plus
+  plain, gradient, aurora or photo backgrounds. Other highlights: iPhone HEIC
+  photos, favourites, share links that expire, original downloads, and a
+  storage limit you control.
 developer: YaadBox
 website: https://github.com/cmaticfilms-web/yaadbox
 dependencies: []
@@ -19,5 +32,6 @@ path: ""
 defaultUsername: ""
 defaultPassword: ""
 releaseNotes: >-
-  First Umbrel release. Search by place and date, HEIC support, expiring share links.
+  New colour themes and backgrounds, new icon, search by place and date,
+  and an option to keep all your data in one folder you choose.
 submitter: YaadBox
