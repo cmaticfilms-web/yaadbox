@@ -7,6 +7,9 @@ on:
       - "umbrel-app-store.yml"
       - "README.md"
   workflow_dispatch:
+concurrency:
+  group: build-yaadbox
+  cancel-in-progress: true
 permissions:
   contents: read
   packages: write
@@ -31,5 +34,5 @@ jobs:
           platforms: linux/amd64
           push: true
           tags: |
-            ghcr.io/${{ env.OWNER }}/yaadbox:0.2.1
+            ghcr.io/${{ env.OWNER }}/yaadbox:0.2.2
             ghcr.io/${{ env.OWNER }}/yaadbox:latest
