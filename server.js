@@ -1,6 +1,8 @@
 const fs=require('fs'),path=require('path'),crypto=require('crypto'),{promisify}=require('util'),{pipeline}=require('stream/promises'),{execFile}=require('child_process');
 const Fastify=require('fastify'),Database=require('better-sqlite3'),sharp=require('sharp'),exifr=require('exifr'),heicConvert=require('heic-convert'),{place:geoPlace}=require('./geo');
-const CFG=process.env.YAAD_CONFIG||'/config',LIB=process.env.YAAD_LIBRARY||'/library',PORT=+process.env.PORT||8787;
+// One folder holds everything (database, thumbnails, previews, originals) when a custom folder is attached at /yaadbox-data
+const ROOT=process.env.YAAD_DATA||(fs.existsSync('/yaadbox-data')?'/yaadbox-data':null);
+const CFG=process.env.YAAD_CONFIG||(ROOT?ROOT+'/config':'/config'),LIB=process.env.YAAD_LIBRARY||(ROOT?ROOT+'/library':'/library'),PORT=+process.env.PORT||8787;
 const OR=path.join(LIB,'originals'),TH=path.join(CFG,'thumbs'),PV=path.join(CFG,'previews');
 [OR,TH,PV].forEach(d=>fs.mkdirSync(d,{recursive:true}));
 const db=new Database(path.join(CFG,'yaadbox.db'));
@@ -8,7 +10,8 @@ db.exec(`create table if not exists users(id integer primary key,name text uniqu
 create table if not exists sessions(tok text primary key,uid int,ua text,made int);
 create table if not exists media(id text primary key,uid int,name text,mime text,size int,taken int,fav int default 0);
 create table if not exists shares(tok text primary key,mid text,exp int);
-create table if not exists settings(k text primary key,v text);`);
+create table if not exists settings(k text primary key,v text);
+create table if not exists prefs(uid int primary key,json text);`);
 {const have=db.pragma('table_info(media)').map(c=>c.name);
  for(const[c,t]of[['lat','real'],['lon','real'],['place','text'],['pnorm','text'],['meta','int default 0']])if(!have.includes(c))db.exec(`alter table media add column ${c} ${t}`);
  db.exec('create index if not exists media_taken on media(uid,taken)')}
@@ -38,7 +41,7 @@ const quota=()=>{const r=db.prepare("select v from settings where k='quota'").ge
 const used=()=>db.prepare('select coalesce(sum(size),0) n from media').get().n;
 const free=()=>{try{const s=fs.statfsSync(LIB);return s.bavail*s.bsize}catch{return 0}};
 const web=f=>fs.readFileSync(fs.existsSync(path.join(__dirname,'public',f))?path.join(__dirname,'public',f):path.join(__dirname,f));
-const html=web('index.html'),js=web('app.js');
+const html=web('index.html'),js=web('app.js'),mcu=web('mcu.js');
 const app=Fastify({trustProxy:true,bodyLimit:1e6});
 app.removeContentTypeParser('application/json');
 app.addContentTypeParser('application/json',{parseAs:'string'},(req,body,done)=>{try{done(null,body?JSON.parse(body):{})}catch(e){e.statusCode=400;done(e)}});
@@ -57,7 +60,8 @@ const login=(req,rep,uid)=>{const t=crypto.randomBytes(32).toString('hex');
 const guard=(h)=>async(req,rep)=>{const u=me(req);if(!u)return rep.code(401).send({error:'Sign in required'});return h(req,rep,u)};
 app.get('/',(q,r)=>r.type('text/html').send(html));
 app.get('/app.js',(q,r)=>r.type('text/javascript').send(js));
-const state=u=>({user:u&&u.name,quota:quota(),used:used(),free:free(),setup:!db.prepare('select 1 from users').get()});
+app.get('/mcu.js',(q,r)=>r.type('text/javascript').header('cache-control','public, max-age=86400').send(mcu));
+const state=u=>({user:u&&u.name,quota:quota(),used:used(),free:free(),custom:!!ROOT,setup:!db.prepare('select 1 from users').get()});
 app.get('/api/state',async req=>state(me(req)));
 app.post('/api/setup',async(req,rep)=>{
  if(db.prepare('select 1 from users').get())return rep.code(403).send({error:'Already set up'});
@@ -87,6 +91,17 @@ app.get('/api/media',guard(async(req,rep,u)=>{const{kind,q,place}=req.query,w=['
  for(const[c,v]of search(q)){w.push(c);a.push(...v)}
  return db.prepare(`select id,name,mime,size,taken,fav,place from media where ${w.join(' and ')} order by taken desc limit 3000`).all(...a)}));
 app.get('/api/places',guard(async(req,rep,u)=>db.prepare('select place,count(*) n from media where uid=? and place is not null group by place order by n desc limit 300').all(u.id)));
+const SCHEMES=['tonal-spot','content','expressive','fidelity','fruit-salad','rainbow','neutral','monochrome'];
+const num=(v,lo,hi,d)=>(v!==null&&v!==''&&Number.isFinite(+v))?Math.max(lo,Math.min(hi,+v)):d;
+function cleanPrefs(p,uid){p=p&&typeof p==='object'?p:{};const b=p.bg&&typeof p.bg==='object'?p.bg:{};
+ const o={mode:['system','light','dark'].includes(p.mode)?p.mode:'system',
+  source:/^#[0-9a-f]{6}$/i.test(p.source)?p.source.toLowerCase():'#ffb020',
+  scheme:SCHEMES.includes(p.scheme)?p.scheme:'tonal-spot',contrast:num(p.contrast,0,1,0),
+  bg:{type:['plain','gradient','aurora','photo'].includes(b.type)?b.type:'plain',photo:null,blur:num(b.blur,0,40,12),dim:num(b.dim,0,90,55)}};
+ if(o.bg.type==='photo'){const m=typeof b.photo==='string'&&db.prepare("select id from media where id=? and uid=? and mime like 'image/%'").get(b.photo,uid);if(m)o.bg.photo=m.id;else o.bg.type='plain'}
+ return o}
+app.get('/api/prefs',guard(async(req,rep,u)=>{const r=db.prepare('select json from prefs where uid=?').get(u.id);let p=null;try{p=JSON.parse(r&&r.json)}catch{}return cleanPrefs(p,u.id)}));
+app.post('/api/prefs',guard(async(req,rep,u)=>{const p=cleanPrefs(req.body,u.id);db.prepare('insert or replace into prefs values(?,?)').run(u.id,JSON.stringify(p));return p}));
 app.post('/api/quota',guard(async(req,rep)=>{const gb=Math.floor(+req.body.gb);
  if(!(gb>=1&&gb<=1e5))return rep.code(400).send({error:'Invalid size'});
  if(gb*1e9<used())return rep.code(400).send({error:'Smaller than what is already stored'});
@@ -138,4 +153,4 @@ app.get('/s/:tok',async(req,rep)=>{const s=db.prepare('select * from shares wher
 async function backfill(){for(const r of db.prepare('select id,mime from media where meta=0').all()){
  try{const m=await meta(path.join(OR,r.id),r.mime);db.prepare('update media set meta=1,taken=coalesce(?,taken),lat=?,lon=?,place=?,pnorm=? where id=?').run(m.t,m.lat,m.lon,m.place,norm(m.place),r.id)}
  catch{db.prepare('update media set meta=1 where id=?').run(r.id)}await new Promise(r=>setImmediate(r))}}
-app.listen({port:PORT,host:'0.0.0.0'}).then(()=>{console.log('YaadBox on :'+PORT);backfill()});
+app.listen({port:PORT,host:'0.0.0.0'}).then(()=>{console.log('YaadBox on :'+PORT+' | data folder: '+(ROOT||'app default'));backfill()});

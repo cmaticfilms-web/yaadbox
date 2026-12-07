@@ -1,9 +1,9 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#14181f"><title>YaadBox</title>
+<meta name="theme-color" id="tc" content="#14181f"><title>YaadBox</title>
 <style>
-:root{--bg:#f3f4f6;--pn:#fff;--ink:#161a22;--mu:#677084;--ln:#e0e3e9;--ac:#c77d00;--acb:#ffb020;--acf:#1b1300;--bad:#d6334a}
+:root{--bg:#f3f4f6;--pn:#fff;--ink:#161a22;--mu:#677084;--ln:#e0e3e9;--ac:#c77d00;--acb:#ffb020;--acf:#1b1300;--bad:#d6334a;--cont:#4d3d75;--ocont:#eaddff;--sec:#cbc2db;--ter:#efb8c8}
 @media(prefers-color-scheme:dark){:root{--bg:#12161d;--pn:#1a1f28;--ink:#eceef3;--mu:#8c95a8;--ln:#2a313d;--ac:#ffb020;--bad:#ff6b81;color-scheme:dark}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 button,input{font:inherit;color:inherit}button{cursor:pointer}:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
@@ -28,6 +28,16 @@ h2{margin:26px 0 10px;font:600 17px Georgia,serif}
 .sr{padding:9px 12px;border-radius:8px;border:1px solid var(--ln);background:var(--pn);flex:0 1 300px;min-width:0}
 .cl{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.pc{background:var(--pn);border:1px solid var(--ln);border-radius:99px;padding:8px 14px}.pc:hover{border-color:var(--ac)}.pc small{margin-left:6px}
 .fl{display:flex;gap:10px;align-items:center;margin:10px 0}
+#bgl,#bgd{position:fixed;inset:-30px;z-index:-1;pointer-events:none}#bgd{inset:0}
+body.glass aside,body.glass .cd,body.glass .dz,body.glass .pc,body.glass .lg{background:color-mix(in srgb,var(--pn) 72%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.cd{background:var(--pn);border:1px solid var(--ln);border-radius:14px;padding:16px;margin:12px 0}
+.cd h3{margin:0 0 4px;font:600 16px Georgia,serif}.cd p{margin:0 0 12px;color:var(--mu);font-size:13px}
+.sg{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.sw{width:34px;height:34px;border-radius:50%;border:2px solid var(--ln);padding:0}.sw.on{outline:3px solid var(--ac);outline-offset:2px}
+.sgm{border:1px solid var(--ln);background:transparent;border-radius:99px;padding:7px 14px}.sgm.on{background:var(--cont);color:var(--ocont);border-color:transparent;font-weight:600}
+.pal{display:flex;gap:6px;margin-top:14px}.pal span{flex:1;height:42px;border-radius:8px;border:1px solid var(--ln)}
+select,input[type=color]{border:1px solid var(--ln);background:var(--bg);border-radius:8px;padding:8px;min-height:36px}input[type=color]{width:46px;padding:2px}
+select{flex:1;min-width:0}.rw{display:flex;gap:12px;align-items:center;margin-top:12px}.rw label{min-width:80px;color:var(--mu);font-size:13px}.rw input[type=range]{flex:1}
 .em{padding:50px 10px;text-align:center;color:var(--mu)}
 .lb{position:fixed;inset:0;background:#000e;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;z-index:5}.lb.on{display:flex}
 .lb .m{max-width:94vw;max-height:74vh;display:flex}.lb .m>*{max-width:100%;max-height:74vh;border-radius:6px}
@@ -36,8 +46,8 @@ h2{margin:26px 0 10px;font:600 17px Georgia,serif}
 .lg input{padding:11px;border-radius:8px;border:1px solid var(--ln);background:var(--bg)}.er{color:var(--bad);min-height:18px;font-size:13px}
 .up{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));background:var(--pn);border:1px solid var(--ln);border-radius:10px;padding:10px 14px;display:none;min-width:220px}
 @media(max-width:760px){.app{grid-template-columns:1fr}aside{flex-direction:row;overflow-x:auto;border:0;border-bottom:1px solid var(--ln);align-items:center}aside .wm,.sp{display:none}.nv{white-space:nowrap}.g{grid-template-columns:repeat(3,1fr)}main{padding:14px}}
-</style></head><body><div id="root"></div>
+</style></head><body><div id="bgl"></div><div id="bgd"></div><div id="root"></div>
 <div class="lb" id="lb"><div class="m" id="lm"></div><small id="li"></small><div class="a">
-<button class="bt g" id="lf"></button><button class="bt" id="ls">Create share link</button><button class="bt g d" id="ld">Delete</button><button class="bt g" id="ldl">Download original</button><button class="bt g" id="lc">Close</button></div></div>
+<button class="bt g" id="lf"></button><button class="bt" id="ls">Create share link</button><button class="bt g d" id="ld">Delete</button><button class="bt g" id="lt">Colours from photo</button><button class="bt g" id="lg">Use as background</button><button class="bt g" id="ldl">Download original</button><button class="bt g" id="lc">Close</button></div></div>
 <div class="up" id="up"><small id="ut"></small><div class="bar"><i id="ub" style="width:0"></i></div></div>
-<script src="/app.js"></script></body></html>
+<script src="/mcu.js"></script><script src="/app.js"></script></body></html>
