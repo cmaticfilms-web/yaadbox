@@ -14,7 +14,8 @@ create table if not exists settings(k text primary key,v text);
 create table if not exists prefs(uid int primary key,json text);`);
 {const have=db.pragma('table_info(media)').map(c=>c.name);
  for(const[c,t]of[['lat','real'],['lon','real'],['place','text'],['pnorm','text'],['meta','int default 0']])if(!have.includes(c))db.exec(`alter table media add column ${c} ${t}`);
- db.exec('create index if not exists media_taken on media(uid,taken)')}
+ db.exec('create index if not exists media_taken on media(uid,taken)');
+ if(!db.pragma('table_info(users)').some(c=>c.name==='rec'))db.exec('alter table users add column rec text')}
 const norm=s=>s?String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase():null;
 const MINT=Date.UTC(1990,0,1),okT=t=>Number.isFinite(t)&&t>=MINT&&t<=Date.now()+864e5;
 function tiffAt(b){let i=-1;while((i=b.indexOf('Exif\0\0',i+1))>=0){const h=b.subarray(i+6,i+10).toString('latin1');if(h==='MM\0*'||h==='II*\0')return i+6}
@@ -53,7 +54,11 @@ app.addHook('onRequest',async(req,rep)=>{
  if(req.method!=='GET'&&req.method!=='HEAD'&&req.headers['x-yaad']!=='1')return rep.code(403).send({error:'Blocked request'});
 });
 const me=req=>{const t=req.cookies.yb;if(!t)return null;const s=db.prepare('select * from sessions where tok=?').get(sha(t));
- if(!s||Date.now()-s.made>30*864e5)return null;return db.prepare('select id,name from users where id=?').get(s.uid)};
+ if(!s||Date.now()-s.made>30*864e5)return null;return db.prepare('select id,name,rec is not null as rec from users where id=?').get(s.uid)};
+const ALPHA='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const newCode=()=>{const b=crypto.randomBytes(16);let s='';for(let i=0;i<16;i++)s+=ALPHA[b[i]%32];return s.match(/.{4}/g).join('-')};
+const codeHash=c=>sha('yaad-recovery:'+String(c).toUpperCase().replace(/[^A-Z0-9]/g,''));
+const setRec=uid=>{const c=newCode();db.prepare('update users set rec=? where id=?').run(codeHash(c),uid);return c};
 const login=(req,rep,uid)=>{const t=crypto.randomBytes(32).toString('hex');
  db.prepare('insert into sessions values(?,?,?,?)').run(sha(t),uid,String(req.headers['user-agent']||'').slice(0,120),Date.now());
  rep.setCookie('yb',t,{httpOnly:true,sameSite:'strict',secure:req.protocol==='https',path:'/',maxAge:30*86400});return{ok:true}};
@@ -61,12 +66,12 @@ const guard=(h)=>async(req,rep)=>{const u=me(req);if(!u)return rep.code(401).sen
 app.get('/',(q,r)=>r.type('text/html').send(html));
 app.get('/app.js',(q,r)=>r.type('text/javascript').send(js));
 app.get('/mcu.js',(q,r)=>r.type('text/javascript').header('cache-control','public, max-age=86400').send(mcu));
-const state=u=>({user:u&&u.name,quota:quota(),used:used(),free:free(),custom:!!ROOT,setup:!db.prepare('select 1 from users').get()});
+const state=u=>({user:u&&u.name,quota:quota(),used:used(),free:free(),custom:!!ROOT,rec:!!(u&&u.rec),setup:!db.prepare('select 1 from users').get()});
 app.get('/api/state',async req=>state(me(req)));
 app.post('/api/setup',async(req,rep)=>{
  if(db.prepare('select 1 from users').get())return rep.code(403).send({error:'Already set up'});
  const{name,password}=req.body||{};if(!name||String(password||'').length<10)return rep.code(400).send({error:'Use a name and a password of 10+ characters'});
- const id=db.prepare('insert into users(name,hash) values(?,?)').run(String(name).slice(0,40),await hashPw(String(password))).lastInsertRowid;return login(req,rep,id)});
+ const id=db.prepare('insert into users(name,hash) values(?,?)').run(String(name).slice(0,40),await hashPw(String(password))).lastInsertRowid;const r=login(req,rep,id);r.recovery=setRec(id);return r});
 const fails=new Map();
 app.post('/api/login',async(req,rep)=>{
  let f=fails.get(req.ip)||{n:0,t:0};if(Date.now()-f.t>9e5)f={n:0,t:0};
@@ -74,6 +79,31 @@ app.post('/api/login',async(req,rep)=>{
  const{name,password}=req.body||{};const u=db.prepare('select * from users where name=?').get(String(name||''));
  if(!u||!(await checkPw(password,u.hash))){fails.set(req.ip,{n:f.n+1,t:Date.now()});return rep.code(401).send({error:'Wrong name or password'})}
  fails.delete(req.ip);return login(req,rep,u.id)});
+const tooMany=k=>{let f=fails.get(k)||{n:0,t:0};if(Date.now()-f.t>9e5)f={n:0,t:0};return f.n>=5};
+const miss=k=>{let f=fails.get(k)||{n:0,t:0};if(Date.now()-f.t>9e5)f={n:0,t:0};fails.set(k,{n:f.n+1,t:Date.now()})};
+const LOCK='Too many attempts. Try again in 15 minutes.';
+app.post('/api/password',guard(async(req,rep,u)=>{const k='pw:'+req.ip;if(tooMany(k))return rep.code(429).send({error:LOCK});
+ const{current,next}=req.body||{},row=db.prepare('select * from users where id=?').get(u.id);
+ if(!(await checkPw(current,row.hash))){miss(k);return rep.code(401).send({error:'Your current password is wrong'})}
+ if(String(next||'').length<10)return rep.code(400).send({error:'Use a new password of 10 or more characters'});
+ db.prepare('update users set hash=? where id=?').run(await hashPw(String(next)),u.id);
+ db.prepare('delete from sessions where uid=? and tok<>?').run(u.id,sha(req.cookies.yb));return{ok:true}}));
+app.post('/api/recovery/new',guard(async(req,rep,u)=>{const k='pw:'+req.ip;if(tooMany(k))return rep.code(429).send({error:LOCK});
+ const row=db.prepare('select * from users where id=?').get(u.id);
+ if(!(await checkPw((req.body||{}).password,row.hash))){miss(k);return rep.code(401).send({error:'That password is wrong'})}
+ return{recovery:setRec(u.id)}}));
+app.post('/api/recover',async(req,rep)=>{const k='rec:'+req.ip;if(tooMany(k))return rep.code(429).send({error:LOCK});
+ const{name,code,password}=req.body||{};if(String(password||'').length<10)return rep.code(400).send({error:'Use a new password of 10 or more characters'});
+ const u=db.prepare('select * from users where name=?').get(String(name||''));
+ const good=!!(u&&u.rec&&code&&crypto.timingSafeEqual(Buffer.from(codeHash(code),'hex'),Buffer.from(u.rec,'hex')));
+ if(!good){miss(k);return rep.code(401).send({error:'That name or recovery code is not right'})}
+ fails.delete(k);db.prepare('update users set hash=? where id=?').run(await hashPw(String(password)),u.id);db.prepare('delete from sessions where uid=?').run(u.id);
+ const r=login(req,rep,u.id);r.recovery=setRec(u.id);return r});
+app.get('/api/sessions',guard(async(req,rep,u)=>{const cur=sha(req.cookies.yb);
+ return db.prepare('select tok,ua,made from sessions where uid=? and made>? order by made desc').all(u.id,Date.now()-30*864e5).map(s=>({id:s.tok.slice(0,16),ua:s.ua,made:s.made,current:s.tok===cur}))}));
+app.delete('/api/sessions/:id',guard(async(req,rep,u)=>{const r=db.prepare('delete from sessions where uid=? and substr(tok,1,16)=? and tok<>?').run(u.id,String(req.params.id),sha(req.cookies.yb));
+ return r.changes?{ok:true}:rep.code(404).send({error:'Not found'})}));
+app.post('/api/sessions/others',guard(async(req,rep,u)=>{db.prepare('delete from sessions where uid=? and tok<>?').run(u.id,sha(req.cookies.yb));return{ok:true}}));
 app.post('/api/logout',async(req,rep)=>{if(req.cookies.yb)db.prepare('delete from sessions where tok=?').run(sha(req.cookies.yb));rep.clearCookie('yb',{path:'/'});return{ok:true}});
 const MON=['january','february','march','april','may','june','july','august','september','october','november','december'];
 const lk=t=>'%'+t.replace(/[\\%_]/g,'\\$&')+'%';

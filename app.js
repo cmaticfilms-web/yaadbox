@@ -29,6 +29,25 @@ function pal(){const e=$('#pal');if(!e)return;const c=palette(P,isDark());e.inne
  document.querySelectorAll('.sw').forEach(s=>s.classList.toggle('on',s.dataset.src===P.source))}
 async function fromImg(el,msg){try{P.source=MCU.hexFromArgb(await MCU.sourceColorFromImage(el));change();if(tab==='look')look();return true}catch{if(msg)msg.textContent='That picture could not be read here. Try a JPEG, PNG or WebP.';return false}}
 async function fromUrl(u,msg){const im=new Image();im.src=u;try{await im.decode()}catch{if(msg)msg.textContent='That picture could not be read here. Try a JPEG, PNG or WebP.';return false}return fromImg(im,msg)}
+async function settings(){const ss=await api('/api/sessions').catch(()=>[]);
+const dev=u=>{u=u||'';const b=['Edg','OPR','Firefox','Chrome','Safari'].find(x=>u.includes(x)),o=['Windows','iPhone','iPad','Android','Mac OS X','Linux'].find(x=>u.includes(x));return(b?b.replace('Edg','Edge').replace('OPR','Opera'):'Browser')+' on '+(o?o.replace('Mac OS X','Mac'):'an unknown device')};
+$('#vw').innerHTML=`<div class="cd"><h3>Account</h3><p>Signed in as <b>${esc(S.user)}</b>. Your password is stored scrambled, so nobody can ever read it, not even the app. You can change it below.</p></div>
+<div class="cd"><h3>Change password</h3><p>Choose a new password of 10 or more characters. Your other devices will be signed out.</p>
+<input type="password" id="pw0" placeholder="Current password" autocomplete="current-password"><input type="password" id="pw1" placeholder="New password" autocomplete="new-password"><input type="password" id="pw2" placeholder="Repeat new password" autocomplete="new-password">
+<div class="er" id="pwm"></div><button class="bt" id="pwb">Change password</button></div>
+<div class="cd"><h3>Recovery code</h3><p>${S.rec?'A recovery code is set up. If you forget your password, use it from the sign-in page. Making a new code cancels the old one.':'You have no recovery code yet, so a forgotten password could not be recovered. Create one now and keep it somewhere safe.'}</p>
+<input type="password" id="rcp" placeholder="Your password, to confirm" autocomplete="current-password"><div class="er" id="rcm"></div><button class="bt g" id="rcb">${S.rec?'Make a new recovery code':'Create recovery code'}</button></div>
+<div class="cd"><h3>Signed-in devices</h3><p>Everywhere you are signed in to YaadBox. Sign out any you do not recognise.</p>
+${ss.map(s=>`<div class="dv"><span>${esc(dev(s.ua))}<br><small>${s.current?'This device · ':''}signed in ${new Date(s.made).toLocaleDateString(undefined,{dateStyle:'medium'})}</small></span>${s.current?'':`<button class="bt g" data-sid="${esc(s.id)}">Sign out</button>`}</div>`).join('')}
+${ss.length>1?'<button class="bt g" id="sbo" style="margin-top:10px">Sign out all other devices</button>':''}</div>
+<div class="cd"><h3>Storage</h3><p>${S.custom?'Your photos, videos and database are saved in the custom folder you chose in Umbrel. Copy that folder to move everything to another drive.':'Your files are saved in the default storage on Umbrel. To keep them in a folder you choose, add a custom folder in Umbrel (App settings, then Access to your folders) with the path /yaadbox-data, before you upload photos.'}</p></div>`;
+const say=(id,t,good)=>{const e=$(id);e.textContent=t;e.className=good?'ok':'er'};
+$('#vw').onclick=async e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.sid){try{await api('/api/sessions/'+b.dataset.sid,{method:'DELETE'})}catch{}settings()}
+ else if(b.id==='sbo'){await api('/api/sessions/others',{method:'POST'});settings()}
+ else if(b.id==='pwb'){if($('#pw1').value!==$('#pw2').value)return say('#pwm','The two new passwords do not match.');
+  try{await api('/api/password',{method:'POST',body:JSON.stringify({current:$('#pw0').value,next:$('#pw1').value})});say('#pwm','Password changed. Your other devices were signed out.',true);['#pw0','#pw1','#pw2'].forEach(i=>$(i).value='');setTimeout(settings,1500)}catch(x){say('#pwm',x.message)}}
+ else if(b.id==='rcb'){try{const r=await api('/api/recovery/new',{method:'POST',body:JSON.stringify({password:$('#rcp').value})});showCode(r.recovery,boot)}catch(x){say('#rcm',x.message)}}}}
 function look(){const seg=(a,v,l)=>`<button class="sgm ${P[a]===v?'on':''}" data-a="${a}" data-v="${v}">${l}</button>`,bgb=(v,l)=>`<button class="sgm ${P.bg.type===v?'on':''}" data-bg="${v}">${l}</button>`;
 $('#vw').innerHTML=`<div class="cd"><h3>Mode</h3><p>Light, dark, or follow this device.</p><div class="sg">${seg('mode','system','System')}${seg('mode','light','Light')}${seg('mode','dark','Dark')}</div></div>
 <div class="cd"><h3>Colour theme</h3><p>Pick a starting colour, or take one from any picture. YaadBox builds a full Material You palette from it, the same method Matugen uses.</p>
@@ -53,13 +72,18 @@ const bl=$('#bbl'),dm=$('#bdm');if(bl){bl.oninput=e=>{P.bg.blur=+e.target.value;
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(P.mode==='system')applyTheme(!!(S&&S.user))});
 async function boot(){try{P=sane(JSON.parse(localStorage.getItem('yb-theme')))}catch{}applyTheme(false);
 S=await api('/api/state');if(S.user){try{P=sane(await api('/api/prefs'))}catch{}applyTheme(true);await shell()}else auth()}
+function showCode(code,done){$('#root').innerHTML=`<div class="lg"><div class="wm">Yaad<b>Box</b></div><b>Save your recovery code</b><small>If you ever forget your password, this code is the only way back in. Write it down or keep it in a password manager. It is shown only once.</small><div class="rc" id="rcv">${esc(code)}</div><button class="bt g" id="cp">Copy code</button><button class="bt" id="rk">I have saved it</button></div>`;
+$('#cp').onclick=async()=>{try{await navigator.clipboard.writeText(code);$('#cp').textContent='Copied'}catch{$('#cp').textContent='Select the code and copy it'}};$('#rk').onclick=done}
+function recover(){$('#root').innerHTML=`<div class="lg"><div class="wm">Yaad<b>Box</b></div><small>Enter your name, your recovery code and a new password.</small><input id="n" placeholder="Name" autocomplete="username"><input id="c" placeholder="Recovery code (XXXX-XXXX-XXXX-XXXX)" autocomplete="off" autocapitalize="characters"><input id="p" type="password" placeholder="New password (10+ characters)" autocomplete="new-password"><div class="er" id="e"></div><button class="bt" id="go">Reset password</button><button class="lk" id="bk">Back to sign in</button></div>`;
+$('#bk').onclick=auth;$('#go').onclick=async()=>{try{const r=await api('/api/recover',{method:'POST',body:JSON.stringify({name:$('#n').value,code:$('#c').value,password:$('#p').value})});showCode(r.recovery,boot)}catch(e){$('#e').textContent=e.message}}}
 function auth(){const su=S.setup;$('#root').innerHTML=`<div class="lg"><div class="wm">Yaad<b>Box</b></div>
 <small>${su?'Welcome. Create the owner account for your server.':'Sign in to your memories.'}</small>
 <input id="n" placeholder="Name" autocomplete="username"><input id="p" type="password" placeholder="${su?'Password (10+ characters)':'Password'}" autocomplete="${su?'new-password':'current-password'}">
-<div class="er" id="e"></div><button class="bt" id="go">${su?'Create account':'Sign in'}</button></div>`;
-const go=async()=>{try{await api(su?'/api/setup':'/api/login',{method:'POST',body:JSON.stringify({name:$('#n').value,password:$('#p').value})});boot()}catch(e){$('#e').textContent=e.message}};
+<div class="er" id="e"></div><button class="bt" id="go">${su?'Create account':'Sign in'}</button>${su?'':'<button class="lk" id="fg">Forgot password?</button>'}</div>`;
+const go=async()=>{try{const r=await api(su?'/api/setup':'/api/login',{method:'POST',body:JSON.stringify({name:$('#n').value,password:$('#p').value})});r.recovery?showCode(r.recovery,boot):boot()}catch(e){$('#e').textContent=e.message}};
+if(!su)$('#fg').onclick=recover;
 $('#go').onclick=go;$('#p').addEventListener('keydown',e=>{if(e.key==='Enter')go()})}
-const TABS=[['all','Library'],['vid','Videos'],['fav','Favourites'],['places','Places'],['look','Appearance']];
+const TABS=[['all','Library'],['vid','Videos'],['fav','Favourites'],['places','Places'],['look','Appearance'],['set','Settings']];
 async function shell(){$('#root').innerHTML=`<div class="app"><aside><div class="wm">Yaad<b>Box</b></div>
 ${TABS.map(t=>`<button class="nv" data-t="${t[0]}">${t[1]}</button>`).join('')}
 <div class="sp"><b>Storage</b><div class="bar"><i id="sb"></i></div><small id="st"></small><br><small id="sw"></small>
@@ -78,6 +102,7 @@ const q=$('#q');q.max=Math.max(10,gb,Math.floor((S.used+S.free)/1e9));q.value=gb
 async function load(){document.querySelectorAll('.nv').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
 $('#ti').textContent=TABS.find(t=>t[0]===tab)[1];const my=++seq;S=await api('/api/state');meter();
 if(tab==='look'){if(my===seq)look();return}
+if(tab==='set'){if(my===seq)await settings();return}
 if(tab==='places'){const p=await api('/api/places');if(my===seq)places(p);return}
 const r=await api('/api/media?kind='+tab+'&q='+encodeURIComponent(sq)+'&place='+encodeURIComponent(place));if(my===seq){items=r;render()}}
 function places(p){$('#vw').innerHTML=p.length?'<div class="cl">'+p.map(x=>`<button class="pc" data-p="${esc(x.place)}">${esc(x.place)}<small>${x.n}</small></button>`).join('')+'</div>':'<div class="em">No places yet. Photos and videos with GPS data will appear here.</div>';
