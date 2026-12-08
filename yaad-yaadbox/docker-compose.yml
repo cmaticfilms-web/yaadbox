@@ -7,7 +7,7 @@ services:
       APP_PORT: 8787
 
   server:
-    image: ghcr.io/cmaticfilms-web/yaadbox:0.2.2
+    image: ghcr.io/cmaticfilms-web/yaadbox:0.2.3
     restart: on-failure
     stop_grace_period: 1m
     environment:
