@@ -34,5 +34,5 @@ jobs:
           platforms: linux/amd64
           push: true
           tags: |
-            ghcr.io/${{ env.OWNER }}/yaadbox:0.2.2
+            ghcr.io/${{ env.OWNER }}/yaadbox:0.2.3
             ghcr.io/${{ env.OWNER }}/yaadbox:latest
